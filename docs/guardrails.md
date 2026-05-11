@@ -72,7 +72,12 @@ Tool guardrails can be combined with [`needs_approval`][agents.tool.function_too
 ### Layered protection
 
 ```python
-from agents import function_tool, tool_input_guardrail, tool_output_guardrail
+from agents import (
+    ToolGuardrailFunctionOutput,
+    function_tool,
+    tool_input_guardrail,
+    tool_output_guardrail,
+)
 
 
 @tool_input_guardrail
@@ -97,8 +102,8 @@ async def requires_approval(ctx, params, call_id):
 
 @function_tool(
     needs_approval=requires_approval,
-    input_guardrails=[validate_input],
-    output_guardrails=[validate_output],
+    tool_input_guardrails=[validate_input],
+    tool_output_guardrails=[validate_output],
 )
 def high_risk_action(action: str) -> str:
     """Action requiring both guardrails and approval."""

@@ -225,7 +225,12 @@ The pattern composes:
 ### Example composition
 
 ```python
-from agents import function_tool, tool_input_guardrail, tool_output_guardrail
+from agents import (
+    ToolGuardrailFunctionOutput,
+    function_tool,
+    tool_input_guardrail,
+    tool_output_guardrail,
+)
 
 
 @tool_input_guardrail
@@ -260,8 +265,8 @@ async def needs_approval(ctx, params, call_id):
 
 @function_tool(
     needs_approval=needs_approval,
-    input_guardrails=[validate_action_input],
-    output_guardrails=[validate_action_output],
+    tool_input_guardrails=[validate_action_input],
+    tool_output_guardrails=[validate_action_output],
 )
 def sensitive_action(user_id: str, action: str) -> str:
     """High-risk action requiring approval and guardrails."""
