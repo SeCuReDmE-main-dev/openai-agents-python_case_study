@@ -136,6 +136,8 @@ For these surfaces, use their native approval mechanisms (e.g., `on_approval` fo
 
 For a complete example of composing guardrails, approval, and state continuity, see [`examples/tools/action_evidence_envelope.py`](https://github.com/openai/openai-agents-python/tree/main/examples/tools/action_evidence_envelope.py).
 
+The optional `agents.extensions.action_evidence_envelope` helper module removes the boilerplate of mapping risk levels onto guardrail + approval configuration. See [Human-in-the-loop — Phase 2 helper-layer](human_in_the_loop.md#phase-2-helper-layer) for details and [`examples/tools/action_evidence_envelope_helpers.py`](https://github.com/openai/openai-agents-python/tree/main/examples/tools/action_evidence_envelope_helpers.py) for a focused configuration example.
+
 ## Implementing a guardrail
 
 You need to provide a function that receives input, and returns a [`GuardrailFunctionOutput`][agents.guardrail.GuardrailFunctionOutput]. In this example, we'll do this by running an Agent under the hood.

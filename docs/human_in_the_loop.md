@@ -325,3 +325,45 @@ This pattern is **not**:
 - A guarantee against unsafe tool usage
 
 It is an **optional compositional pattern** that helps developers structure approval workflows consistently. For production deployments, combine this pattern with sandboxing, access control, monitoring, and other security best practices.
+
+### Phase 2 helper-layer
+
+The AEE pattern proved that risk-aware tool configuration is possible using only public SDK surfaces.  Phase 2 adds an **optional, maintainer-safe helper module** under `agents.extensions` that removes the boilerplate of mapping risk levels onto tool configuration by hand:
+
+```python
+from agents.extensions.action_evidence_envelope import (
+    ActionEvidencePolicy,
+    configure_function_tool,
+    configure_shell_tool,
+    configure_apply_patch_tool,
+    configure_computer_tool,
+    requires_sandbox,
+)
+
+# Define a risk policy once.
+policy = ActionEvidencePolicy(risk="high", reason="admin action")
+
+# Configure a function tool — needs_approval is derived from the policy.
+tool = configure_function_tool(my_callable, policy,
+                               tool_input_guardrails=[validate_input])
+
+# Configure a shell tool — same policy, same risk semantics.
+shell = configure_shell_tool(ShellTool(executor=my_executor), policy)
+
+# Inspect whether a sandbox boundary is required.
+if requires_sandbox(policy):
+    # Pair with SandboxRunConfig / SandboxAgent explicitly.
+    ...
+```
+
+**What the helper-layer is:**
+- A convenience wrapper over existing public APIs (`needs_approval`, `tool_input_guardrails`, `tool_output_guardrails`, `on_safety_check`).
+- Fully optional — tools configured manually work identically.
+- Lives under `agents.extensions` to signal it is additive, not core.
+
+**What the helper-layer is not:**
+- It does **not** patch runtime behavior, runner internals, or approval execution.
+- It does **not** auto-create sandboxes, MCP policies, or audit trails.
+- It does **not** replace the sandbox boundary — `requires_sandbox(policy)` is a predicate, not an enforcer.
+
+For a focused helper-layer example that demonstrates function-tool configuration, execution-tool approval defaults, and explicit critical-risk safety pairing, see [`examples/tools/action_evidence_envelope_helpers.py`](https://github.com/openai/openai-agents-python/tree/main/examples/tools/action_evidence_envelope_helpers.py).
