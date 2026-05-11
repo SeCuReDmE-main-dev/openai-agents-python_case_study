@@ -34,6 +34,7 @@ from agents import (
     tool_output_guardrail,
 )
 from agents.items import ToolApprovalItem
+from examples.auto_mode import confirm_with_fallback
 
 # =============================================================================
 # LOW-RISK TOOL: No approval needed
@@ -112,8 +113,8 @@ async def needs_approval_for_notification(
 
 @function_tool(
     needs_approval=needs_approval_for_notification,
-    input_guardrails=[validate_notification_content],
-    output_guardrails=[sanitize_notification_output],
+    tool_input_guardrails=[validate_notification_content],
+    tool_output_guardrails=[sanitize_notification_output],
 )
 def send_notification(user_id: str, message: str) -> str:
     """Send a notification to a user. High-risk, requires approval and guardrails."""
@@ -175,8 +176,7 @@ def prompt_approval(tool_name: str, arguments: str | None) -> bool:
     print(f"Arguments: {arguments}")
     print(f"{'=' * 80}")
 
-    answer = input("Approve this action? [y/N]: ").strip().lower()
-    return answer in {"y", "yes"}
+    return confirm_with_fallback("Approve this action? [y/N]: ", default=False)
 
 
 async def main():
