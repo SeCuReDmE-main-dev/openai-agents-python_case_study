@@ -203,3 +203,125 @@ intentionally want them to travel with the state.
 ## Versioning pending tasks
 
 If approvals may sit for a while, store a version marker for your agent definitions or SDK alongside the serialized state. You can then route deserialization to the matching code path to avoid incompatibilities when models, prompts, or tool definitions change.
+
+## Action Evidence Envelope Pattern
+
+The **Action Evidence Envelope (AEE)** is an optional pattern for composing approval flows, guardrails, and state continuity into a disciplined pre-action safety boundary. This pattern uses only existing public SDK surfaces and requires no runtime changes.
+
+### Pattern overview
+
+The AEE pattern answers a simple question before action execution:
+
+> Does this action have enough evidence and enough boundary control for its risk surface?
+
+The pattern composes:
+
+- **Low-risk tools**: function tools without approval requirements
+- **High-risk tools**: function tools with `needs_approval=True` or dynamic approval functions
+- **Tool input guardrails**: pre-execution validation of tool arguments
+- **Tool output guardrails**: post-execution validation of tool results
+- **RunState pause/resume**: durable state for approval workflows
+
+### Example composition
+
+```python
+from agents import (
+    ToolGuardrailFunctionOutput,
+    function_tool,
+    tool_input_guardrail,
+    tool_output_guardrail,
+)
+
+
+@tool_input_guardrail
+def validate_action_input(data):
+    """Pre-execution validation."""
+    # Block sensitive keywords, validate arguments, etc.
+    if "blocked_keyword" in data.context.tool_arguments:
+        return ToolGuardrailFunctionOutput.reject_content(
+            message="Input blocked by policy"
+        )
+    return ToolGuardrailFunctionOutput(output_info="validated")
+
+
+@tool_output_guardrail
+def validate_action_output(data):
+    """Post-execution validation."""
+    # Ensure output doesn't leak sensitive data
+    if "secret" in str(data.output).lower():
+        return ToolGuardrailFunctionOutput.reject_content(
+            message="Output blocked by policy"
+        )
+    return ToolGuardrailFunctionOutput(output_info="validated")
+
+
+async def needs_approval(ctx, params, call_id):
+    """Dynamic approval decision based on risk."""
+    # Require approval for high-risk operations
+    if params.get("user_id") == "admin":
+        return True
+    return False
+
+
+@function_tool(
+    needs_approval=needs_approval,
+    tool_input_guardrails=[validate_action_input],
+    tool_output_guardrails=[validate_action_output],
+)
+def sensitive_action(user_id: str, action: str) -> str:
+    """High-risk action requiring approval and guardrails."""
+    return f"Action {action} performed for {user_id}"
+```
+
+### Risk classification
+
+The AEE pattern encourages explicit risk classification:
+
+| Risk Level | Approval | Guardrails | Sandbox | Example |
+|-----------|----------|------------|---------|---------|
+| **Low** | None | Optional | No | Weather lookup, read-only queries |
+| **Medium** | Optional | Recommended | No | User notifications, non-critical updates |
+| **High** | Required | Required | Recommended | Admin actions, financial operations |
+| **Critical** | Required | Required | **Required** | Shell execution, filesystem changes, computer control |
+
+### Important limitations
+
+**Function-tool guardrails are not universal.** Tool input/output guardrails apply only to function tools created with [`function_tool`][agents.tool.function_tool]. Other tool surfaces use different control models:
+
+- **Shell tools**: Use `on_approval` callbacks or manual interruption flow
+- **Apply-patch tools**: Use approval callbacks or interruption flow
+- **Computer tools**: Use `on_safety_check` callbacks
+- **MCP tools**: Use `require_approval` configuration
+- **Hosted tools**: Use `tool_config={"require_approval": "always"}`
+
+**Sandbox boundaries are stronger than content filtering.** For shell, filesystem, or computer control surfaces, content-based guardrails alone are insufficient. Use sandbox agents with bounded capabilities as the primary security boundary. See [Sandbox Agents](sandbox_agents.md) for details.
+
+### State continuity
+
+The pattern relies on [`RunState`][agents.result.RunState] for durable approval workflows:
+
+```python
+# Pause execution
+state = result.to_state()
+
+# Persist state (e.g., to database or file)
+stored = state.to_json()
+
+# Later: resume execution
+state = await RunState.from_json(agent, stored)
+state.approve(interruption)  # or state.reject(...)
+result = await Runner.run(agent, state)
+```
+
+See [`examples/tools/action_evidence_envelope.py`](https://github.com/openai/openai-agents-python/tree/main/examples/tools/action_evidence_envelope.py) for a complete working example.
+
+### Non-goals
+
+This pattern is **not**:
+
+- A production security framework
+- A replacement for sandboxing or access control
+- A mandatory SDK requirement
+- A guarantee against unsafe tool usage
+
+It is an **optional compositional pattern** that helps developers structure approval workflows consistently. For production deployments, combine this pattern with sandboxing, access control, monitoring, and other security best practices.

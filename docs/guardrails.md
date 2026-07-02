@@ -65,6 +65,77 @@ See the code snippet below for details.
 
 If the input or output fails the guardrail, the Guardrail can signal this with a tripwire. As soon as we see a guardrail that has triggered the tripwires, we immediately raise a `{Input,Output}GuardrailTripwireTriggered` exception and halt the Agent execution.
 
+## Composing guardrails with approval flows
+
+Tool guardrails can be combined with [`needs_approval`][agents.tool.function_tool] to create layered safety boundaries. This composition is part of the **Action Evidence Envelope** pattern described in [Human-in-the-loop](human_in_the_loop.md#action-evidence-envelope-pattern).
+
+### Layered protection
+
+```python
+from agents import (
+    ToolGuardrailFunctionOutput,
+    function_tool,
+    tool_input_guardrail,
+    tool_output_guardrail,
+)
+
+
+@tool_input_guardrail
+def validate_input(data):
+    """Pre-execution validation."""
+    # Validate arguments, block sensitive keywords, etc.
+    return ToolGuardrailFunctionOutput.allow()
+
+
+@tool_output_guardrail
+def validate_output(data):
+    """Post-execution validation."""
+    # Ensure output doesn't leak sensitive data
+    return ToolGuardrailFunctionOutput.allow()
+
+
+async def requires_approval(ctx, params, call_id):
+    """Dynamic approval based on risk."""
+    # Require approval for high-risk operations
+    return params.get("risk_level", "low") == "high"
+
+
+@function_tool(
+    needs_approval=requires_approval,
+    tool_input_guardrails=[validate_input],
+    tool_output_guardrails=[validate_output],
+)
+def high_risk_action(action: str) -> str:
+    """Action requiring both guardrails and approval."""
+    return f"Action {action} completed"
+```
+
+### Execution order
+
+When a tool with both guardrails and approval is called:
+
+1. **Input guardrail** runs first
+2. If input guardrail allows → **approval check** runs
+3. If approved → **tool executes**
+4. **Output guardrail** runs on the result
+
+If any step fails, execution stops and the failure is surfaced to the run.
+
+### Scope limitations
+
+**Tool guardrails apply only to function tools.** They do not apply to:
+
+- Handoffs (use handoff-specific validation)
+- Hosted tools (`WebSearchTool`, `FileSearchTool`, etc.)
+- Execution tools (`ComputerTool`, `ShellTool`, `ApplyPatchTool`)
+- Nested `Agent.as_tool()` executions
+
+For these surfaces, use their native approval mechanisms (e.g., `on_approval` for shell tools, `require_approval` for MCP tools).
+
+**Guardrails are not a security boundary.** They provide content-based filtering but do not replace sandboxing, access control, or other security measures. For shell, filesystem, or computer control, use sandbox agents as the primary boundary. See [Sandbox Agents](sandbox_agents.md) for details.
+
+For a complete example of composing guardrails, approval, and state continuity, see [`examples/tools/action_evidence_envelope.py`](https://github.com/openai/openai-agents-python/tree/main/examples/tools/action_evidence_envelope.py).
+
 ## Implementing a guardrail
 
 You need to provide a function that receives input, and returns a [`GuardrailFunctionOutput`][agents.guardrail.GuardrailFunctionOutput]. In this example, we'll do this by running an Agent under the hood.
